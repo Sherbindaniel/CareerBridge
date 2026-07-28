@@ -1,0 +1,20 @@
+# Backend
+backend-agents-5-6/target/
+*.class
+*.jar
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Docs clone (not part of our work)
+careerbridge-docs/
+
+# Environment
+.env
+*.env
+
+# IDE
+.idea/
+.vscode/
+*.iml
