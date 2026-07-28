@@ -1,15 +1,32 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { StudentProvider } from './context/StudentContext';
+import { StudentProvider, useStudent } from './context/StudentContext';
+import OnboardingPage from './pages/OnboardingPage';
 import CareerBridgeDashboard from './pages/CareerBridgeDashboard';
+
+function ProtectedRoute({ children }) {
+  const { student } = useStudent();
+  return student ? children : <Navigate to="/" replace />;
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<OnboardingPage />} />
+      <Route path="/dashboard" element={
+        <ProtectedRoute>
+          <CareerBridgeDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
 
 export default function App() {
   return (
     <StudentProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<CareerBridgeDashboard />} />
-        </Routes>
+        <AppRoutes />
       </BrowserRouter>
     </StudentProvider>
   );

@@ -1,42 +1,68 @@
+import { useStudent } from '../../context/StudentContext';
+
 const STAGES = [
-  { id: 1, label: 'Syllabus Analysis', icon: '📚' },
-  { id: 2, label: 'Project Building', icon: '🛠️' },
-  { id: 3, label: 'Resume Prep', icon: '📄' },
-  { id: 4, label: 'Live Interview', icon: '🎤' },
+  { id: 'syllabus',   label: 'Syllabus Analysis',  icon: '📚', agent: 'Agent 1' },
+  { id: 'projects',   label: 'Project Building',    icon: '🛠️', agent: 'Agent 2' },
+  { id: 'resume',     label: 'Resume Prep',         icon: '📄', agent: 'Agent 3' },
+  { id: 'practice',   label: 'Speaking Practice',   icon: '🎙️', agent: 'Agent 4' },
+  { id: 'interview',  label: 'Live Interview',      icon: '🤖', agent: 'Agent 5+6' },
+  { id: 'dashboard',  label: 'My Dashboard',        icon: '📊', agent: '' },
 ];
 
-export default function Sidebar({ activeStep, onStepClick }) {
+export default function Sidebar({ activePage, onNavigate }) {
+  const { student } = useStudent();
+
   return (
-    <aside className="w-64 min-h-screen bg-slate-900 border-r border-slate-700 p-6 flex flex-col gap-2">
-      <div className="mb-8">
+    <aside className="w-64 min-h-screen bg-slate-900 border-r border-slate-800 flex flex-col">
+      {/* Logo */}
+      <div className="p-6 border-b border-slate-800">
         <h1 className="text-xl font-bold text-indigo-400">CareerBridge AI</h1>
-        <p className="text-xs text-slate-400 mt-1">Your placement companion</p>
+        <p className="text-xs text-slate-500 mt-0.5">Placement Ecosystem</p>
       </div>
 
-      <nav className="flex flex-col gap-1">
+      {/* Student Info */}
+      {student && (
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-indigo-700 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">
+            {student.name?.[0] || '?'}
+          </div>
+          <div className="overflow-hidden">
+            <p className="text-white text-sm font-medium truncate">{student.name || 'Student'}</p>
+            <p className="text-slate-500 text-xs truncate">{student.targetRole}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Navigation */}
+      <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
         {STAGES.map((stage, index) => {
-          const isCompleted = stage.id < activeStep;
-          const isActive = stage.id === activeStep;
+          const isActive = activePage === stage.id;
+          const isDashboard = stage.id === 'dashboard';
           return (
-            <div key={stage.id} className="flex flex-col">
+            <div key={stage.id}>
+              {isDashboard && <div className="my-2 border-t border-slate-800" />}
               <button
-                onClick={() => onStepClick(stage.id)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all
-                  ${isActive ? 'bg-indigo-600 text-white' : ''}
-                  ${isCompleted ? 'text-green-400 hover:bg-slate-800' : ''}
-                  ${!isActive && !isCompleted ? 'text-slate-400 hover:bg-slate-800' : ''}`}
+                onClick={() => onNavigate(stage.id)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all text-left
+                  ${isActive
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
               >
-                <span className="text-lg">{stage.icon}</span>
-                <span>{stage.label}</span>
-                {isCompleted && <span className="ml-auto text-green-400">✓</span>}
+                <span className="text-base w-6 text-center">{stage.icon}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium truncate">{stage.label}</div>
+                  {stage.agent && <div className={`text-xs ${isActive ? 'text-indigo-200' : 'text-slate-600'}`}>{stage.agent}</div>}
+                </div>
               </button>
-              {index < STAGES.length - 1 && (
-                <div className={`ml-7 w-0.5 h-4 ${isCompleted ? 'bg-green-400' : 'bg-slate-700'}`} />
-              )}
             </div>
           );
         })}
       </nav>
+
+      {/* Footer */}
+      <div className="p-4 border-t border-slate-800">
+        <p className="text-xs text-slate-600 text-center">CareerBridge AI v1.0</p>
+      </div>
     </aside>
   );
 }
