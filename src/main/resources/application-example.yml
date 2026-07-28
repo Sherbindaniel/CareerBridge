@@ -1,0 +1,5 @@
+# Copy to application-local.yml or set GEMINI_API_KEY in your environment.
+careerbridge:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: gemini-2.0-flash
