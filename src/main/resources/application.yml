@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: careerbridge-ai
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: 8080
+
+careerbridge:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    base-url: https://generativelanguage.googleapis.com
+    model: gemini-2.0-flash
+    timeout-seconds: 120
+    max-output-tokens: 8192
+    temperature: 0.2
+
+logging:
+  level:
+    com.careerbridge: INFO
