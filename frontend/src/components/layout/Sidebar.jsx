@@ -1,19 +1,27 @@
+import { useNavigate } from 'react-router-dom';
 import { useStudent } from '../../context/StudentContext';
 
 const STAGES = [
-  { id: 'syllabus',   label: 'Syllabus Analysis',  icon: '📚', agent: 'Agent 1' },
-  { id: 'projects',   label: 'Project Building',    icon: '🛠️', agent: 'Agent 2' },
-  { id: 'resume',     label: 'Resume Prep',         icon: '📄', agent: 'Agent 3' },
-  { id: 'practice',   label: 'Speaking Practice',   icon: '🎙️', agent: 'Agent 4' },
-  { id: 'interview',  label: 'Live Interview',      icon: '🤖', agent: 'Agent 5+6' },
-  { id: 'dashboard',  label: 'My Dashboard',        icon: '📊', agent: '' },
+  { id: 'syllabus',   label: 'Syllabus Analysis',   icon: '📚', agent: 'Agent 1' },
+  { id: 'projects',   label: 'Project Building',     icon: '🛠️', agent: 'Agent 2' },
+  { id: 'resume',     label: 'Resume Prep',          icon: '📄', agent: 'Agent 3' },
+  { id: 'practice',   label: 'Speaking Practice',    icon: '🎙️', agent: 'Agent 4' },
+  { id: 'interview',  label: 'Live Interview',       icon: '🤖', agent: 'Agent 5+6' },
+  { id: 'aptitude',   label: 'Practice Hub',         icon: '🧠', agent: 'Agent 7' },
+  { id: 'dashboard',  label: 'My Dashboard',         icon: '📊', agent: '' },
 ];
 
 export default function Sidebar({ activePage, onNavigate }) {
-  const { student } = useStudent();
+  const { student, logout } = useStudent();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/auth');
+  };
 
   return (
-    <aside className="w-64 min-h-screen bg-slate-900 border-r border-slate-800 flex flex-col">
+    <aside className="w-64 min-h-screen bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0">
       {/* Logo */}
       <div className="p-6 border-b border-slate-800">
         <h1 className="text-xl font-bold text-indigo-400">CareerBridge AI</h1>
@@ -24,7 +32,7 @@ export default function Sidebar({ activePage, onNavigate }) {
       {student && (
         <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-indigo-700 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">
-            {student.name?.[0] || '?'}
+            {student.name?.[0]?.toUpperCase() || '?'}
           </div>
           <div className="overflow-hidden">
             <p className="text-white text-sm font-medium truncate">{student.name || 'Student'}</p>
@@ -37,10 +45,10 @@ export default function Sidebar({ activePage, onNavigate }) {
       <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
         {STAGES.map((stage, index) => {
           const isActive = activePage === stage.id;
-          const isDashboard = stage.id === 'dashboard';
+          const isDivider = stage.id === 'dashboard';
           return (
             <div key={stage.id}>
-              {isDashboard && <div className="my-2 border-t border-slate-800" />}
+              {isDivider && <div className="my-2 border-t border-slate-800" />}
               <button
                 onClick={() => onNavigate(stage.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all text-left
@@ -51,7 +59,9 @@ export default function Sidebar({ activePage, onNavigate }) {
                 <span className="text-base w-6 text-center">{stage.icon}</span>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium truncate">{stage.label}</div>
-                  {stage.agent && <div className={`text-xs ${isActive ? 'text-indigo-200' : 'text-slate-600'}`}>{stage.agent}</div>}
+                  {stage.agent && (
+                    <div className={`text-xs ${isActive ? 'text-indigo-200' : 'text-slate-600'}`}>{stage.agent}</div>
+                  )}
                 </div>
               </button>
             </div>
@@ -59,9 +69,13 @@ export default function Sidebar({ activePage, onNavigate }) {
         })}
       </nav>
 
-      {/* Footer */}
-      <div className="p-4 border-t border-slate-800">
-        <p className="text-xs text-slate-600 text-center">CareerBridge AI v1.0</p>
+      {/* Logout */}
+      <div className="p-3 border-t border-slate-800">
+        <button onClick={handleLogout}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400 hover:bg-red-900/40 hover:text-red-400 transition-all">
+          <span className="text-base w-6 text-center">🚪</span>
+          <span className="font-medium">Logout</span>
+        </button>
       </div>
     </aside>
   );

@@ -35,3 +35,9 @@ export const getConfidenceReport = (sessionId) => api.get(`/analytics/${sessionI
 
 // Dashboard
 export const getDashboard = (studentId) => api.get(`/dashboard/${studentId}`);
+
+// Agent 7 — Aptitude & Coding Coach
+export const startDiagnostic = (data) => api.post('/aptitude/diagnostic/start', data);
+export const submitDiagnostic = (data) => api.post('/aptitude/diagnostic/submit', data);
+export const getRoadmap = (studentId) => api.get(`/aptitude/roadmap/${studentId}`);
+export const submitCode = (data) => api.post('/aptitude/code/submit', data);

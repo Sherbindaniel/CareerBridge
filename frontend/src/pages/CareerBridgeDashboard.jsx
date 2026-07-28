@@ -5,6 +5,7 @@ import ProjectsPage from './ProjectsPage';
 import ResumePage from './ResumePage';
 import PracticePage from './PracticePage';
 import DashboardPage from './DashboardPage';
+import AptitudeCoachPage from './AptitudeCoachPage';
 import LiveInterviewRoom from '../components/interview/LiveInterviewRoom';
 
 const PAGES = {
@@ -13,6 +14,7 @@ const PAGES = {
   resume:    <ResumePage />,
   practice:  <PracticePage />,
   interview: <LiveInterviewRoom />,
+  aptitude:  <AptitudeCoachPage />,
   dashboard: <DashboardPage />,
 };
 
@@ -22,8 +24,10 @@ export default function CareerBridgeDashboard() {
   return (
     <div className="flex min-h-screen bg-slate-950">
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
-      <main className="flex-1 p-8 overflow-auto">
-        {PAGES[activePage]}
+      <main className="flex-1 overflow-y-auto p-8 w-full">
+        <div className="max-w-7xl mx-auto">
+          {PAGES[activePage]}
+        </div>
       </main>
     </div>
   );
