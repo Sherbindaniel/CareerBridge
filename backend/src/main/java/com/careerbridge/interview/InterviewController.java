@@ -1,6 +1,7 @@
 package com.careerbridge.interview;
 
 import com.careerbridge.common.response.ApiResponse;
+import com.careerbridge.common.util.UuidUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -9,15 +10,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
 @RestController
-@RequestMapping("/api/interview")
+@RequestMapping
 @RequiredArgsConstructor
 @Tag(name = "Interview", description = "Agent 4 - Spoken English & Communication Coach")
 public class InterviewController {
 
     private final InterviewService interviewService;
 
-    @PostMapping("/start")
+    @PostMapping({"/api/interviews/start", "/api/interview/start"})
     @Operation(summary = "Start interview session - generates questions from resume using Gemini")
     public ResponseEntity<ApiResponse<StartSessionResponse>> startSession(
             @Valid @RequestBody StartSessionRequest request) {
@@ -26,11 +31,33 @@ public class InterviewController {
                 .body(ApiResponse.success("Interview session started", response));
     }
 
-    @PostMapping("/submit-answer")
+    @PostMapping({"/api/interviews/questions", "/api/interview/questions"})
+    @Operation(summary = "Generate adaptive questions for session")
+    public ResponseEntity<ApiResponse<List<QuestionResponse>>> generateQuestions(
+            @RequestBody Map<String, Object> body) {
+        String sessStr = body.get("sessionId") != null ? body.get("sessionId").toString() : null;
+        String studStr = body.get("studentId") != null ? body.get("studentId").toString() : null;
+        String targetRole = body.get("targetRole") != null ? body.get("targetRole").toString() : null;
+
+        UUID sessionId = UuidUtil.parseUuid(sessStr);
+        UUID studentId = UuidUtil.parseUuid(studStr);
+
+        List<QuestionResponse> questions = interviewService.generateQuestions(sessionId, studentId, targetRole);
+        return ResponseEntity.ok(ApiResponse.success("Questions generated", questions));
+    }
+
+    @PostMapping({"/api/interviews/answer", "/api/interviews/submit-answer", "/api/interview/submit-answer"})
     @Operation(summary = "Submit answer - evaluates grammar, fluency, technical accuracy using Gemini")
     public ResponseEntity<ApiResponse<SubmitAnswerResponse>> submitAnswer(
             @Valid @RequestBody SubmitAnswerRequest request) {
         SubmitAnswerResponse response = interviewService.submitAnswer(request);
         return ResponseEntity.ok(ApiResponse.success("Answer evaluated", response));
+    }
+
+    @GetMapping({"/api/interviews/{sessionId}", "/api/interviews/session/{sessionId}"})
+    @Operation(summary = "Get interview session details")
+    public ResponseEntity<ApiResponse<InterviewSessionEntity>> getSession(@PathVariable String sessionId) {
+        UUID sId = UuidUtil.parseUuidOrDefault(sessionId);
+        return ResponseEntity.ok(ApiResponse.success("Session details", interviewService.getSession(sId)));
     }
 }

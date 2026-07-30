@@ -1,6 +1,7 @@
 package com.careerbridge.student;
 
 import com.careerbridge.common.response.ApiResponse;
+import com.careerbridge.common.util.UuidUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,14 +26,14 @@ public class StudentController {
             @Valid @RequestBody CreateStudentRequest request) {
         StudentResponse response = studentService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Student created successfully", response));
+                .body(ApiResponse.success("Student profile created successfully", response));
     }
 
-    @GetMapping("/{studentId}")
-    @Operation(summary = "Get student by ID")
-    public ResponseEntity<ApiResponse<StudentResponse>> getById(
-            @PathVariable UUID studentId) {
-        StudentResponse response = studentService.getById(studentId);
-        return ResponseEntity.ok(ApiResponse.success("Student retrieved", response));
+    @GetMapping("/{id}")
+    @Operation(summary = "Get student profile by ID")
+    public ResponseEntity<ApiResponse<StudentResponse>> getById(@PathVariable String id) {
+        UUID sId = UuidUtil.parseUuidOrDefault(id);
+        StudentResponse response = studentService.getById(sId);
+        return ResponseEntity.ok(ApiResponse.success("Student profile retrieved", response));
     }
 }

@@ -10,5 +10,7 @@ public interface SessionRepository extends JpaRepository<InterviewSessionEntity,
 
     List<InterviewSessionEntity> findAllByStudentIdOrderByStartedAtDesc(UUID studentId);
 
+    List<InterviewSessionEntity> findByStudentId(UUID studentId);
+
     Optional<InterviewSessionEntity> findFirstByStudentIdOrderByStartedAtDesc(UUID studentId);
 }

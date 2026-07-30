@@ -7,7 +7,7 @@ public final class PromptTemplates {
     public static String questionGeneration(String targetRole, String resumeText,
                                               int questionCount, String difficulty) {
         return """
-                You are an experienced technical interviewer at a top Indian IT company.
+                You are a friendly, encouraging technical interviewer and communication mentor.
 
                 Student Profile:
                 - Target Role: %s
@@ -42,16 +42,15 @@ public final class PromptTemplates {
                                            int thinkingTimeMs, int answerDurationMs,
                                            int speechRate, int fillerCount) {
         return """
-                You are an expert communication coach and technical interviewer.
+                You are a warm, supportive, and friendly AI Communication Coach helping a college student prepare for campus placements.
 
                 Interview Question: %s
                 Expected Keywords: %s
                 Target Role: %s
 
-                Student's Answer: %s
+                Student's Spoken Answer: %s
 
                 Speech Metrics:
-                - Thinking Time: %dms
                 - Answer Duration: %dms
                 - Speech Rate: %d words per minute
                 - Filler Words Used: %d
@@ -63,24 +62,23 @@ public final class PromptTemplates {
                   "fluencyScore": <integer 0-100>,
                   "technicalScore": <integer 0-100>,
                   "vocabularyScore": <integer 0-100>,
-                  "correctedAnswer": "grammatically corrected version of the student's answer",
-                  "betterAnswer": "an ideal answer a strong candidate would give",
-                  "tips": ["specific tip 1", "specific tip 2", "specific tip 3"]
+                  "correctedAnswer": "a friendly, grammatically polished version of the student's answer",
+                  "betterAnswer": "an inspiring, professional example answer",
+                  "tips": ["warm encouraging communication tip 1", "friendly actionable tip 2"]
                 }
 
-                Scoring Rules:
-                - grammarScore: Grammar correctness and sentence structure
-                - fluencyScore: Natural flow, appropriate speech rate (ideal: 120-150 wpm), low fillers
-                - technicalScore: Coverage of expectedKeywords and technical accuracy
-                - vocabularyScore: Use of professional and technical vocabulary
+                Rules for Communication Coaching:
+                - Be exceptionally friendly, positive, and encouraging.
+                - Analyze how the user speaks (clarity, confidence, structure, filler word reduction).
+                - Give actionable, friendly suggestions to help the student build speaking confidence.
                 """.formatted(question, expectedKeywords, targetRole, answer,
-                        thinkingTimeMs, answerDurationMs, speechRate, fillerCount);
+                        answerDurationMs, speechRate, fillerCount);
     }
 
     public static String resumeReview(String targetRole, String resumeText,
                                        String skills, String projects) {
         return """
-                You are an expert ATS (Applicant Tracking System) analyst and resume coach.
+                You are an expert ATS analyst and friendly resume coach.
                 
                 Student is applying for: %s
                 
@@ -108,11 +106,6 @@ public final class PromptTemplates {
                 
                 Category must be one of: Skills, Projects, Summary, Education, Keywords, Formatting
                 Severity must be one of: HIGH, MEDIUM, LOW
-                ATS Score Rules:
-                - 90-100: Excellent
-                - 70-89: Good, minor improvements needed
-                - 50-69: Average, significant improvements needed
-                - Below 50: Poor, major revision required
                 """.formatted(targetRole, resumeText, skills, projects);
     }
 }

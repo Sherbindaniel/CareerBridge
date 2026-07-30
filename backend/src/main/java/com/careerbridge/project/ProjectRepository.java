@@ -9,5 +9,7 @@ public interface ProjectRepository extends JpaRepository<ProjectEntity, UUID> {
 
     List<ProjectEntity> findAllByStudentId(UUID studentId);
 
+    List<ProjectEntity> findByStudentId(UUID studentId);
+
     long countByStudentId(UUID studentId);
 }

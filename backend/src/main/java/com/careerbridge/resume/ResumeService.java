@@ -4,12 +4,12 @@ import com.careerbridge.ai.gemini.GeminiClient;
 import com.careerbridge.ai.gemini.GeminiResumeReviewResult;
 import com.careerbridge.ai.prompt.PromptTemplates;
 import com.careerbridge.common.exception.AiServiceException;
-import com.careerbridge.common.exception.DuplicateResourceException;
 import com.careerbridge.common.exception.ResourceNotFoundException;
 import com.careerbridge.common.util.FileStorageUtil;
+import com.careerbridge.common.util.JsonResponseExtractor;
 import com.careerbridge.common.util.PdfExtractor;
-import com.careerbridge.student.StudentService;
 import com.careerbridge.student.StudentEntity;
+import com.careerbridge.student.StudentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -34,46 +34,41 @@ public class ResumeService {
     private final PdfExtractor pdfExtractor;
     private final FileStorageUtil fileStorageUtil;
     private final GeminiClient geminiClient;
+    private final JsonResponseExtractor jsonResponseExtractor;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Transactional
     public ResumeUploadResponse upload(UUID studentId, MultipartFile file) {
-        // Validate student exists
-        studentService.getEntityById(studentId);
+        StudentEntity student = studentService.getEntityById(studentId);
+        UUID sId = student.getId();
 
-        // Extract text first (validates PDF before saving to disk)
         String plainText = pdfExtractor.extractText(file);
-
-        // Save PDF to disk only after successful extraction
         String pdfPath = fileStorageUtil.saveFile(file, "resumes");
 
         ResumeEntity resume;
         int newVersion;
 
-        if (resumeRepository.existsByStudentId(studentId)) {
-            // Resume exists — create new version
-            resume = resumeRepository.findByStudentId(studentId).get();
+        if (resumeRepository.existsByStudentId(sId)) {
+            resume = resumeRepository.findByStudentId(sId).get();
             newVersion = resume.getCurrentVersion() + 1;
             resume.setCurrentVersion(newVersion);
             resume.setPdfPath(pdfPath);
             resume.setPlainText(plainText);
             resume.setAtsScore(null);
             resumeRepository.save(resume);
-            log.info("Updated resume for student: {}, version: {}", studentId, newVersion);
+            log.info("Updated resume for student: {}, version: {}", sId, newVersion);
         } else {
-            // First upload
             newVersion = 1;
             resume = ResumeEntity.builder()
-                    .studentId(studentId)
+                    .studentId(sId)
                     .currentVersion(newVersion)
                     .pdfPath(pdfPath)
                     .plainText(plainText)
                     .build();
             resumeRepository.save(resume);
-            log.info("Created resume for student: {}", studentId);
+            log.info("Created resume for student: {}", sId);
         }
 
-        // Always create a new version record (never overwrite)
         ResumeVersionEntity version = ResumeVersionEntity.builder()
                 .resumeId(resume.getId())
                 .version(newVersion)
@@ -86,8 +81,11 @@ public class ResumeService {
     }
 
     public ResumeResponse getByStudentId(UUID studentId) {
-        ResumeEntity resume = resumeRepository.findByStudentId(studentId)
-                .orElseThrow(() -> new ResourceNotFoundException("No resume found for student: " + studentId));
+        StudentEntity student = studentService.getEntityById(studentId);
+        UUID sId = student.getId();
+
+        ResumeEntity resume = resumeRepository.findByStudentId(sId)
+                .orElseThrow(() -> new ResourceNotFoundException("No resume found for student: " + sId));
 
         ResumeVersionEntity currentVersion = resumeVersionRepository
                 .findByResumeIdAndVersion(resume.getId(), resume.getCurrentVersion())
@@ -112,7 +110,6 @@ public class ResumeService {
         return SuggestionResponse.from(suggestion);
     }
 
-    // Called by Gemini integration later — saves suggestions from AI output
     @Transactional
     public void saveSuggestions(UUID resumeVersionId, Integer atsScore,
                                  List<ResumeSuggestionEntity> suggestions) {
@@ -130,8 +127,12 @@ public class ResumeService {
     }
 
     public ResumeVersionEntity getCurrentVersion(UUID studentId) {
-        ResumeEntity resume = resumeRepository.findByStudentId(studentId)
-                .orElseThrow(() -> new ResourceNotFoundException("No resume found for student: " + studentId));
+        StudentEntity student = studentService.getEntityById(studentId);
+        UUID sId = student.getId();
+
+        ResumeEntity resume = resumeRepository.findByStudentId(sId)
+                .orElseThrow(() -> new ResourceNotFoundException("No resume found for student: " + sId));
+
         return resumeVersionRepository
                 .findByResumeIdAndVersion(resume.getId(), resume.getCurrentVersion())
                 .orElseThrow(() -> new ResourceNotFoundException("Resume version not found"));
@@ -139,42 +140,36 @@ public class ResumeService {
 
     @Transactional
     public ResumeReviewResponse review(UUID studentId) {
-        // 1. Load student
         StudentEntity student = studentService.getEntityById(studentId);
+        UUID sId = student.getId();
 
-        // 2. Load current resume version
-        ResumeVersionEntity version = getCurrentVersion(studentId);
-        ResumeEntity resume = resumeRepository.findByStudentId(studentId).get();
+        ResumeVersionEntity version = getCurrentVersion(sId);
+        ResumeEntity resume = resumeRepository.findByStudentId(sId).get();
 
         if (version.getPlainText() == null || version.getPlainText().isBlank()) {
             throw new IllegalArgumentException("Resume text is empty. Please re-upload your resume.");
         }
 
-        // 3. Build prompt — backend assembles context, frontend sends nothing
         String prompt = PromptTemplates.resumeReview(
                 student.getTargetRole(),
                 version.getPlainText(),
-                student.getTargetRole(),  // skills placeholder until Agent 1 is integrated
-                "No projects yet"          // projects placeholder until Agent 2 is integrated
+                student.getTargetRole(),
+                "No projects yet"
         );
 
-        // 4. Call Gemini
-        String geminiJson = geminiClient.call(prompt);
+        String raw = geminiClient.call(prompt);
 
-        // 5. Parse response
         GeminiResumeReviewResult result;
         try {
-            result = objectMapper.readValue(geminiJson, GeminiResumeReviewResult.class);
+            result = jsonResponseExtractor.extract(raw, GeminiResumeReviewResult.class);
         } catch (Exception e) {
-            log.error("Failed to parse Gemini response: {}", geminiJson);
+            log.error("Failed to parse AI response: {}", raw);
             throw new AiServiceException("AI returned an invalid response. Please try again.");
         }
 
-        // 6. Save ATS score
         resume.setAtsScore(result.getAtsScore());
         resumeRepository.save(resume);
 
-        // 7. Save suggestions
         List<ResumeSuggestionEntity> suggestions = result.getSuggestions().stream()
                 .map(s -> ResumeSuggestionEntity.builder()
                         .resumeVersionId(version.getId())
@@ -185,9 +180,8 @@ public class ResumeService {
                 .toList();
         resumeSuggestionRepository.saveAll(suggestions);
 
-        log.info("Resume reviewed for student: {}, ATS score: {}", studentId, result.getAtsScore());
+        log.info("Resume reviewed for student: {}, ATS score: {}", sId, result.getAtsScore());
 
-        // 8. Build and return response
         return ResumeReviewResponse.builder()
                 .resumeVersionId(version.getId())
                 .atsScore(result.getAtsScore())
