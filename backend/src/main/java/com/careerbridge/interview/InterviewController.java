@@ -22,6 +22,25 @@ public class InterviewController {
 
     private final InterviewService interviewService;
 
+    @PostMapping({"/api/interviews/practice/start", "/api/interview/practice/start"})
+    @Operation(summary = "Start 5-question adaptive practice session")
+    public ResponseEntity<ApiResponse<PracticeStartResponse>> startPracticeSession(
+            @RequestBody Map<String, Object> body) {
+        String studentIdStr = body.get("studentId") != null ? body.get("studentId").toString() : null;
+        UUID studentId = UuidUtil.parseUuid(studentIdStr);
+        PracticeStartResponse response = interviewService.startPracticeSession(studentId);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Practice session started", response));
+    }
+
+    @PostMapping({"/api/interviews/practice/submit", "/api/interview/practice/submit"})
+    @Operation(summary = "Submit practice answer - persists in DB and returns next question or final report")
+    public ResponseEntity<ApiResponse<PracticeSubmitResponse>> submitPracticeAnswer(
+            @Valid @RequestBody PracticeSubmitRequest request) {
+        PracticeSubmitResponse response = interviewService.submitPracticeAnswer(request);
+        return ResponseEntity.ok(ApiResponse.success("Practice answer processed", response));
+    }
+
     @PostMapping({"/api/interviews/start", "/api/interview/start"})
     @Operation(summary = "Start interview session - generates questions from resume using Gemini")
     public ResponseEntity<ApiResponse<StartSessionResponse>> startSession(
@@ -44,6 +63,22 @@ public class InterviewController {
 
         List<QuestionResponse> questions = interviewService.generateQuestions(sessionId, studentId, targetRole);
         return ResponseEntity.ok(ApiResponse.success("Questions generated", questions));
+    }
+
+    @PostMapping({"/api/interviews/next-question", "/api/interview/next-question"})
+    @Operation(summary = "Generate next adaptive question based on previous answer")
+    public ResponseEntity<ApiResponse<AdaptiveQuestionResponse>> generateNextAdaptiveQuestion(
+            @RequestBody AdaptiveQuestionRequest request) {
+        AdaptiveQuestionResponse response = interviewService.generateNextAdaptiveQuestion(request);
+        return ResponseEntity.ok(ApiResponse.success("Next adaptive question generated", response));
+    }
+
+    @PostMapping({"/api/interviews/session-report", "/api/interview/session-report"})
+    @Operation(summary = "Generate comprehensive AI communication report for session")
+    public ResponseEntity<ApiResponse<SessionReportResponse>> generateSessionReport(
+            @RequestBody SessionReportRequest request) {
+        SessionReportResponse response = interviewService.generateSessionReport(request);
+        return ResponseEntity.ok(ApiResponse.success("Session report generated", response));
     }
 
     @PostMapping({"/api/interviews/answer", "/api/interviews/submit-answer", "/api/interview/submit-answer"})

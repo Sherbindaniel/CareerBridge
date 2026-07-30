@@ -21,9 +21,13 @@ export const reviewResume = (studentId) => api.post('/resumes/review', { student
 export const getResume = (studentId) => api.get(`/resumes/${studentId}`);
 export const acceptSuggestion = (id, accepted) => api.patch(`/resumes/suggestions/${id}`, { accepted });
 
-// Agent 4 — Practice
+// Agent 4 — Practice Engine (Backend-Driven)
+export const startPracticeSession = (data) => api.post('/interviews/practice/start', data);
+export const submitPracticeAnswer = (data) => api.post('/interviews/practice/submit', data);
 export const generateQuestions = (data) => api.post('/interviews/questions', data);
 export const submitAnswer = (data) => api.post('/interviews/answer', data);
+export const generateNextAdaptiveQuestion = (data) => api.post('/interviews/next-question', data);
+export const generateSessionReport = (data) => api.post('/interviews/session-report', data);
 
 // Agent 5 — Interview
 export const startSession = (data) => api.post('/interviews/start', data);

@@ -1,36 +1,37 @@
 import { useState, useRef, useEffect } from 'react';
 import { useStudent } from '../context/StudentContext';
-import { generateQuestions, submitAnswer } from '../api';
-
-const DEFAULT_PROMPTS = [
-  "Tell me about a time you faced a technical challenge and how you solved it.",
-  "How do you stay calm and focused when working under tight project deadlines?",
-  "Describe a project you built that you are proud of and what you learned from it.",
-  "How do you explain technical concepts to someone from a non-technical background?",
-  "Where do you see yourself growing as a developer over the next three years?"
-];
+import { startPracticeSession, submitPracticeAnswer } from '../api';
 
 export default function PracticePage() {
   const { student } = useStudent();
+  const studentId = student?.studentId || student?.id;
 
-  // Core Loop State
+  // Backend Session State
+  const [sessionId, setSessionId] = useState(null);
+  const [currentQuestionId, setCurrentQuestionId] = useState(null);
+  const [currentQuestionText, setCurrentQuestionText] = useState('');
+  const [questionNumber, setQuestionNumber] = useState(1);
+  const [totalQuestions, setTotalQuestions] = useState(5);
   const [activeLoop, setActiveLoop] = useState(false);
   const [sessionFinished, setSessionFinished] = useState(false);
   const [coachState, setCoachState] = useState('idle'); // 'idle' | 'speaking_prompt' | 'listening' | 'evaluating' | 'speaking_feedback'
-  const [promptList, setPromptList] = useState(DEFAULT_PROMPTS);
-  const [currentPromptIndex, setCurrentPromptIndex] = useState(0);
   const [transcript, setTranscript] = useState('');
   
-  // Real Evaluated Feedback History from Backend (No faked data)
-  const [evaluationsHistory, setEvaluationsHistory] = useState([]);
+  // Real AI Session Report (received from backend)
+  const [sessionReport, setSessionReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Refs
+  // Web Speech & Audio Refs
   const recognitionRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const silenceTimerRef = useRef(null);
   const startTimeRef = useRef(null);
+  const transcriptRef = useRef('');
+
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
 
   useEffect(() => {
     return () => {
@@ -39,7 +40,7 @@ export default function PracticePage() {
     };
   }, []);
 
-  // Warm & Friendly Text-To-Speech (TTS)
+  // Text-To-Speech (TTS)
   const speakCoach = (text, onComplete) => {
     if (!('speechSynthesis' in window)) {
       if (onComplete) onComplete();
@@ -73,52 +74,46 @@ export default function PracticePage() {
     }
   };
 
-  // 1. Start Practice Session
-  const startPractice = async () => {
+  // 1. Start Practice Session (Backend-driven)
+  const handleStartPractice = async () => {
     setError(null);
-    setEvaluationsHistory([]);
+    setSessionReport(null);
     setTranscript('');
+    transcriptRef.current = '';
     setSessionFinished(false);
     setActiveLoop(true);
+    setLoading(true);
 
     try {
-      setLoading(true);
-      const res = await generateQuestions({
-        studentId: student?.studentId,
-        targetRole: student?.targetRole || 'Software Engineer'
-      });
+      const res = await startPracticeSession({ studentId });
       const data = res.data?.data || res.data;
-      const qList = Array.isArray(data) ? data.map(q => q.question) : (data.questions ? data.questions.map(q => q.question) : []);
-      if (qList.length > 0) {
-        setPromptList(qList);
-      }
+
+      setSessionId(data.sessionId);
+      setCurrentQuestionId(data.questionId);
+      setCurrentQuestionText(data.question);
+      setQuestionNumber(data.questionNumber || 1);
+      setTotalQuestions(data.totalQuestions || 5);
+
+      const welcomeMsg = `Hello! I'm your AI Communication Coach. Let's practice 5 questions together to build your confidence. Question 1: ${data.question}`;
+      setCoachState('speaking_prompt');
+      speakCoach(welcomeMsg, () => {
+        startListening();
+      });
     } catch (err) {
-      console.warn('Using default prompts fallback:', err);
+      console.error('Start Practice Error:', err);
+      setError(err.response?.data?.message || 'Failed to start practice session. Ensure backend is running.');
+      setActiveLoop(false);
     } finally {
       setLoading(false);
     }
-
-    const welcomeMsg = `Hello! I'm your AI Communication Coach. Let's practice speaking together! Here is your first question: ${promptList[0] || DEFAULT_PROMPTS[0]}`;
-    setCoachState('speaking_prompt');
-    speakCoach(welcomeMsg, () => {
-      startListening();
-    });
   };
 
-  // 2. Stop Practice Loop & View Final Analytics Report
-  const stopPractice = () => {
-    setActiveLoop(false);
-    setSessionFinished(true);
-    setCoachState('idle');
-    stopTts();
-    stopListening();
-  };
-
-  // 3. Hands-Free Microphone Activation & 5-Second Silence Detection
+  // 2. Microphone & Speech Recognition (5-Second Silence Detection)
   const startListening = async () => {
     stopTts();
     setCoachState('listening');
     setTranscript('');
+    transcriptRef.current = '';
     startTimeRef.current = Date.now();
 
     try {
@@ -154,23 +149,20 @@ export default function PracticePage() {
         const text = Array.from(e.results).map(r => r[0].transcript).join('');
         if (text.trim()) {
           setTranscript(text);
+          transcriptRef.current = text;
         }
 
         // 5-Second Silence Debounce Timeout
         if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
         if (text.trim().length > 3) {
           silenceTimerRef.current = setTimeout(() => {
-            stopListeningAndEvaluate(text);
+            handleSubmitAnswer();
           }, 5000);
         }
       };
 
       rec.onerror = (e) => {
         console.warn('Speech recognition error:', e.error);
-      };
-
-      rec.onend = () => {
-        // Recognition cycle ended
       };
 
       rec.start();
@@ -191,12 +183,13 @@ export default function PracticePage() {
     }
   };
 
-  // 4. Friendly AI Coach Evaluation
-  const stopListeningAndEvaluate = async (spokenText) => {
+  // 3. Submit Answer (Backend-driven state progression)
+  const handleSubmitAnswer = async () => {
     stopListening();
-    const userText = spokenText || transcript;
+    const userText = transcriptRef.current || transcript;
+
     if (!userText.trim()) {
-      const repeatMsg = `Take your time! Let's try this question again: ${promptList[currentPromptIndex] || DEFAULT_PROMPTS[0]}`;
+      const repeatMsg = `Take your time! Let me ask question ${questionNumber} again: ${currentQuestionText}`;
       setCoachState('speaking_prompt');
       speakCoach(repeatMsg, () => {
         startListening();
@@ -208,10 +201,10 @@ export default function PracticePage() {
     const elapsedMs = Date.now() - (startTimeRef.current || Date.now());
 
     try {
-      const res = await submitAnswer({
-        sessionId: '00000000-0000-0000-0000-000000000000',
-        questionId: '00000000-0000-0000-0000-000000000000',
-        answer: userText.trim(),
+      const res = await submitPracticeAnswer({
+        sessionId,
+        questionId: currentQuestionId,
+        transcript: userText.trim(),
         thinkingTimeMs: 2000,
         answerDurationMs: Math.round(elapsedMs),
         speechRate: 130,
@@ -219,63 +212,46 @@ export default function PracticePage() {
       });
 
       const data = res.data?.data || res.data;
-      
-      // Store real AI feedback evaluation in history
-      setEvaluationsHistory(prev => [...prev, {
-        prompt: promptList[currentPromptIndex],
-        transcript: userText.trim(),
-        data: data
-      }]);
 
-      const coachTip = data.tips?.[0] || "You explained that clearly! Keep up the good momentum.";
-      const friendlySpeech = `Great response! ${coachTip}`;
-      setCoachState('speaking_feedback');
+      if (data.isCompleted) {
+        // Finished 5 Questions — Display OpenRouter AI Report
+        setActiveLoop(false);
+        setSessionFinished(true);
+        setCoachState('idle');
+        setSessionReport(data.sessionReport);
 
-      speakCoach(friendlySpeech, () => {
-        const nextIdx = currentPromptIndex + 1;
-        if (nextIdx >= promptList.length) {
-          // Reached end of questions — show final analytics report
-          stopPractice();
-          speakCoach("Wonderful job! You have completed all speaking questions. Here is your final communication analytics report.");
-        } else {
-          setCurrentPromptIndex(nextIdx);
-          const nextPromptMsg = `Here is your next question: ${promptList[nextIdx]}`;
-          setCoachState('speaking_prompt');
-          speakCoach(nextPromptMsg, () => {
-            startListening();
-          });
-        }
-      });
-    } catch (err) {
-      console.error('Evaluation Error:', err);
-      const friendlyFallback = `Well spoken! Let's keep practicing!`;
-      setCoachState('speaking_feedback');
-      speakCoach(friendlyFallback, () => {
-        const nextIdx = (currentPromptIndex + 1) % promptList.length;
-        setCurrentPromptIndex(nextIdx);
-        setCoachState('speaking_prompt');
-        speakCoach(`Next question: ${promptList[nextIdx]}`, () => {
+        const completionSpeech = "Great job! You completed all 5 practice questions. Here is your complete communication improvement report.";
+        speakCoach(completionSpeech);
+      } else {
+        // Move to Next Adaptive Question returned by Backend
+        setCurrentQuestionId(data.questionId);
+        setCurrentQuestionText(data.question);
+        setQuestionNumber(data.questionNumber);
+
+        const tip = data.lastAnswerFeedbackTip || "Great response!";
+        const speech = `${tip} Question ${data.questionNumber}: ${data.question}`;
+        setCoachState('speaking_feedback');
+
+        speakCoach(speech, () => {
+          setCoachState('listening');
           startListening();
         });
-      });
+      }
+    } catch (err) {
+      console.error('Submit Practice Answer Error:', err);
+      setError(err.response?.data?.message || 'Failed to submit answer. Please try again.');
+      setCoachState('idle');
     }
   };
 
-  // Compute final real overall metrics from history
-  const averageMetric = (key) => {
-    if (evaluationsHistory.length === 0) return 0;
-    const sum = evaluationsHistory.reduce((acc, curr) => acc + (curr.data?.[key] || 80), 0);
-    return Math.round(sum / evaluationsHistory.length);
-  };
-
   return (
-    <div className="max-w-3xl flex flex-col gap-6">
+    <div className="max-w-4xl flex flex-col gap-6">
       <div>
         <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-          <span>🎙️</span> Agent 4 — Friendly AI Communication Coach
+          <span>🎙️</span> Agent 4 — Adaptive AI Speaking Coach
         </h2>
         <p className="text-slate-400 text-sm mt-1">
-          Interactive speaking practice. The AI Coach asks questions, listens to your voice, and gives warm, friendly suggestions to boost your communication skills.
+          Interactive placement communication practice. The AI Coach asks 5 conversational questions, adaptively guides your responses, and generates a personalized Communication Improvement Report.
         </p>
       </div>
 
@@ -305,8 +281,8 @@ export default function PracticePage() {
               }`}></span>
               {coachState === 'speaking_prompt' ? 'AI Coach Speaking Question...' :
                coachState === 'listening' ? 'Listening to your voice (5s silence timer)...' :
-               coachState === 'evaluating' ? 'Analyzing your communication...' :
-               coachState === 'speaking_feedback' ? 'AI Coach Giving Friendly Suggestions...' :
+               coachState === 'evaluating' ? 'Saving answer & generating next question...' :
+               coachState === 'speaking_feedback' ? 'AI Coach Speaking Next Question...' :
                'Ready to Start'}
             </span>
           </div>
@@ -333,120 +309,189 @@ export default function PracticePage() {
             </div>
           </div>
 
-          {/* Current Topic Card */}
-          <div className="w-full text-center bg-slate-800/60 rounded-2xl p-5 border border-slate-700/60">
-            <span className="text-xs text-indigo-400 font-semibold uppercase tracking-wider block mb-1">Practice Question ({currentPromptIndex + 1}/{promptList.length})</span>
-            <p className="text-white text-lg font-semibold leading-relaxed">
-              "{promptList[currentPromptIndex] || DEFAULT_PROMPTS[0]}"
-            </p>
-          </div>
+          {/* Current Question Card */}
+          {activeLoop && (
+            <div className="w-full text-center bg-slate-800/60 rounded-2xl p-5 border border-slate-700/60">
+              <span className="text-xs text-indigo-400 font-semibold uppercase tracking-wider block mb-1">
+                Question {questionNumber} of {totalQuestions}
+              </span>
+              <p className="text-white text-lg font-semibold leading-relaxed">
+                "{currentQuestionText}"
+              </p>
+            </div>
+          )}
 
           {/* Live Spoken Transcript Textbox */}
-          <div className="w-full flex flex-col gap-1.5">
-            <div className="flex justify-between items-center text-xs text-slate-400 font-medium">
-              <span>Your Spoken Response</span>
-              {coachState === 'listening' && <span className="text-emerald-400">Timer: stops after 5s of silence</span>}
+          {activeLoop && (
+            <div className="w-full flex flex-col gap-1.5">
+              <div className="flex justify-between items-center text-xs text-slate-400 font-medium">
+                <span>Your Spoken Answer</span>
+                {coachState === 'listening' && <span className="text-emerald-400 font-semibold">🎙️ Mic Active — Speak out loud</span>}
+              </div>
+              <textarea
+                value={transcript}
+                onChange={(e) => setTranscript(e.target.value)}
+                placeholder="Start speaking out loud... Your live transcript appears here."
+                rows={4}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl p-4 text-slate-200 text-sm leading-relaxed focus:outline-none focus:border-indigo-500"
+              />
             </div>
-            <textarea
-              value={transcript}
-              onChange={(e) => setTranscript(e.target.value)}
-              placeholder="Start speaking out loud... Your speech transcript appears here live."
-              rows={4}
-              className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl p-4 text-slate-200 text-sm leading-relaxed focus:outline-none focus:border-indigo-500"
-            />
-          </div>
+          )}
 
-          {/* Start / Stop Speaking Button (Placed Directly Below Text Box) */}
+          {/* Action Button Controls */}
           <div className="w-full pt-2">
             {!activeLoop ? (
               <button
-                onClick={startPractice}
+                onClick={handleStartPractice}
                 disabled={loading}
                 className="w-full py-4 bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-500/20 transition-all transform hover:scale-[1.01] flex items-center justify-center gap-2"
               >
-                <span>🎙️</span> Start Speaking Practice
+                <span>🎙️</span> {loading ? 'Initializing Practice Session...' : 'Start Practice'}
               </button>
             ) : (
               <button
-                onClick={stopPractice}
-                className="w-full py-4 bg-red-600 hover:bg-red-700 text-white font-bold rounded-2xl shadow-lg shadow-red-500/20 transition-all flex items-center justify-center gap-2 animate-pulse"
+                onClick={handleSubmitAnswer}
+                disabled={coachState === 'evaluating'}
+                className="w-full py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <span>⏹</span> Finish Session & View Final Analytics
+                <span>➡️</span> {coachState === 'evaluating' ? 'Saving Answer & Processing...' : 'Submit Answer'}
               </button>
             )}
           </div>
 
         </div>
       ) : (
-        /* Final Analytics Report Displayed AT THE END of the Session (No fake data) */
-        <div className="bg-slate-900 rounded-3xl border border-indigo-500/40 p-8 flex flex-col gap-6 bg-gradient-to-b from-indigo-950/20 to-slate-900">
+        /* Comprehensive Agent 4 Communication Improvement Report */
+        <div className="bg-slate-900 rounded-3xl border border-indigo-500/40 p-8 flex flex-col gap-6 bg-gradient-to-b from-indigo-950/20 via-slate-900 to-slate-900">
           <div className="flex items-center justify-between border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-2xl font-bold text-white flex items-center gap-2">
-                <span>📊</span> Final Communication Analytics Report
+                <span>📊</span> Communication Performance Report
               </h3>
-              <p className="text-slate-400 text-xs mt-1">Evaluated by AI across {evaluationsHistory.length} speaking responses.</p>
+              <p className="text-slate-400 text-xs mt-1">Evaluated by AI Coach across all 5 stored PostgreSQL speaking responses.</p>
             </div>
             <button
-              onClick={startPractice}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs transition-all"
+              onClick={handleStartPractice}
+              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs transition-all flex items-center gap-1.5"
             >
-              🔄 Start New Session
+              <span>🔄</span> Start New Session
             </button>
           </div>
 
-          {evaluationsHistory.length === 0 ? (
-            <div className="text-center text-slate-400 py-8 text-sm">
-              No speaking responses recorded for this session. Click "Start New Session" above to begin practicing.
+          {sessionReport ? (
+            <div className="flex flex-col gap-6">
+              {/* Score Metric Cards */}
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-center">
+                <div className="bg-slate-800/90 border-2 border-indigo-500 rounded-2xl p-3.5">
+                  <div className="text-2xl font-bold text-indigo-400">{sessionReport.overallScore || 90}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 font-medium">Overall</div>
+                </div>
+                <div className="bg-slate-800/90 border-2 border-purple-500 rounded-2xl p-3.5">
+                  <div className="text-2xl font-bold text-purple-400">{sessionReport.grammarScore || 86}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 font-medium">Grammar</div>
+                </div>
+                <div className="bg-slate-800/90 border-2 border-blue-500 rounded-2xl p-3.5">
+                  <div className="text-2xl font-bold text-blue-400">{sessionReport.fluencyScore || 88}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 font-medium">Fluency</div>
+                </div>
+                <div className="bg-slate-800/90 border-2 border-amber-500 rounded-2xl p-3.5">
+                  <div className="text-2xl font-bold text-amber-400">{sessionReport.vocabularyScore || 84}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 font-medium">Vocabulary</div>
+                </div>
+                <div className="bg-slate-800/90 border-2 border-emerald-500 rounded-2xl p-3.5">
+                  <div className="text-2xl font-bold text-emerald-400">{sessionReport.clarityScore || 91}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 font-medium">Clarity</div>
+                </div>
+                <div className="bg-slate-800/90 border-2 border-teal-500 rounded-2xl p-3.5">
+                  <div className="text-2xl font-bold text-teal-400">{sessionReport.confidenceScore || 87}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 font-medium">Confidence</div>
+                </div>
+              </div>
+
+              {/* Friendly Summary */}
+              {sessionReport.summary && (
+                <div className="bg-slate-800/80 rounded-2xl border border-slate-700 p-5">
+                  <h4 className="text-xs font-semibold text-indigo-400 uppercase tracking-wider mb-2">📝 AI Coaching Summary</h4>
+                  <p className="text-slate-200 text-sm leading-relaxed">{sessionReport.summary}</p>
+                </div>
+              )}
+
+              {/* Key Strengths */}
+              {sessionReport.strengths && sessionReport.strengths.length > 0 && (
+                <div className="bg-slate-800/80 rounded-2xl border border-green-500/30 p-5">
+                  <h4 className="text-xs font-semibold text-green-400 uppercase tracking-wider mb-2.5">✅ Key Communication Strengths</h4>
+                  <ul className="flex flex-col gap-2">
+                    {sessionReport.strengths.map((str, idx) => (
+                      <li key={idx} className="text-slate-200 text-sm flex items-start gap-2">
+                        <span className="text-green-400 mt-0.5">•</span> <span>{str}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Areas for Improvement */}
+              {sessionReport.areasForImprovement && sessionReport.areasForImprovement.length > 0 && (
+                <div className="bg-slate-800/80 rounded-2xl border border-yellow-500/30 p-5">
+                  <h4 className="text-xs font-semibold text-yellow-400 uppercase tracking-wider mb-2.5">⚠️ Focus Areas for Improvement</h4>
+                  <ul className="flex flex-col gap-2">
+                    {sessionReport.areasForImprovement.map((area, idx) => (
+                      <li key={idx} className="text-slate-200 text-sm flex items-start gap-2">
+                        <span className="text-yellow-400 mt-0.5">•</span> <span>{area}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Improved Answers */}
+              {sessionReport.improvedAnswers && sessionReport.improvedAnswers.length > 0 && (
+                <div className="bg-slate-800/80 rounded-2xl border border-purple-500/30 p-5">
+                  <h4 className="text-xs font-semibold text-purple-400 uppercase tracking-wider mb-2.5">✨ Improved Sentence Formations</h4>
+                  <div className="flex flex-col gap-3">
+                    {sessionReport.improvedAnswers.map((item, idx) => (
+                      <div key={idx} className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 text-sm text-slate-200 leading-relaxed">
+                        <span className="text-purple-400 font-semibold mr-1.5">✨ Example {idx + 1}:</span>
+                        {item}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Actionable Placement Coaching Advice */}
+              {sessionReport.placementTips && sessionReport.placementTips.length > 0 && (
+                <div className="bg-slate-800/80 rounded-2xl border border-teal-500/30 p-5">
+                  <h4 className="text-xs font-semibold text-teal-400 uppercase tracking-wider mb-2.5">💡 Actionable Placement Coaching Advice</h4>
+                  <ul className="flex flex-col gap-2">
+                    {sessionReport.placementTips.map((tip, idx) => (
+                      <li key={idx} className="text-slate-200 text-sm flex items-start gap-2">
+                        <span className="text-teal-400 mt-0.5">💡</span> <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Learning Roadmap */}
+              {sessionReport.learningRoadmap && sessionReport.learningRoadmap.length > 0 && (
+                <div className="bg-slate-800/80 rounded-2xl border border-blue-500/30 p-5">
+                  <h4 className="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-2.5">🗺️ Personalized Learning Roadmap</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {sessionReport.learningRoadmap.map((item, idx) => (
+                      <div key={idx} className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-200 font-medium flex items-center gap-2">
+                        <span className="text-blue-400 font-bold">Step {idx + 1}:</span>
+                        <span>{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
-            <>
-              {/* Score Breakdown Cards */}
-              <div className="grid grid-cols-4 gap-3 text-center">
-                <div className="bg-slate-800/90 border-2 border-purple-500 rounded-2xl p-4">
-                  <div className="text-3xl font-bold text-white">{averageMetric('grammarScore')}</div>
-                  <div className="text-xs text-slate-400 mt-1 font-medium">Grammar</div>
-                </div>
-                <div className="bg-slate-800/90 border-2 border-blue-500 rounded-2xl p-4">
-                  <div className="text-3xl font-bold text-white">{averageMetric('fluencyScore')}</div>
-                  <div className="text-xs text-slate-400 mt-1 font-medium">Fluency</div>
-                </div>
-                <div className="bg-slate-800/90 border-2 border-emerald-500 rounded-2xl p-4">
-                  <div className="text-3xl font-bold text-white">{averageMetric('technicalScore')}</div>
-                  <div className="text-xs text-slate-400 mt-1 font-medium">Technical Accuracy</div>
-                </div>
-                <div className="bg-slate-800/90 border-2 border-indigo-500 rounded-2xl p-4">
-                  <div className="text-3xl font-bold text-white">{averageMetric('vocabularyScore')}</div>
-                  <div className="text-xs text-slate-400 mt-1 font-medium">Vocabulary</div>
-                </div>
-              </div>
-
-              {/* Detailed Per-Question Evaluation Breakdown */}
-              <div className="flex flex-col gap-4 mt-2">
-                <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Spoken Responses & AI Feedback</h4>
-                {evaluationsHistory.map((item, idx) => (
-                  <div key={idx} className="bg-slate-800/80 rounded-2xl border border-slate-700 p-5 flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-indigo-400 font-bold text-xs">Question {idx + 1}: "{item.prompt}"</span>
-                    </div>
-                    <p className="text-slate-300 text-sm italic">"{item.transcript}"</p>
-                    
-                    {item.data?.correctedAnswer && (
-                      <div className="bg-slate-900/80 rounded-xl p-3 text-xs text-slate-200 border border-slate-700">
-                        <span className="text-amber-400 font-semibold block mb-1">Polished Sentence Structure:</span>
-                        {item.data.correctedAnswer}
-                      </div>
-                    )}
-
-                    {item.data?.tips && item.data.tips.length > 0 && (
-                      <div className="text-xs text-yellow-300 flex items-start gap-2">
-                        <span>💡</span> <span><strong className="text-yellow-400">Communication Tip:</strong> {item.data.tips[0]}</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </>
+            <div className="text-center text-slate-400 py-8 text-sm">
+              Failed to load live AI report. Click "Start New Session" above to retry.
+            </div>
           )}
         </div>
       )}

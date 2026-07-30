@@ -47,6 +47,9 @@ public class InterviewFeedbackEntity {
     @Column(columnDefinition = "jsonb")
     private String tips;
 
+    @Column(name = "prompt_text", columnDefinition = "TEXT")
+    private String promptText;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
