@@ -1,17 +1,21 @@
 package com.careerbridge.backend.service;
 
+import com.careerbridge.ai.gemini.GeminiClient;
 import com.careerbridge.backend.dto.InterviewRequest;
 import com.careerbridge.backend.dto.InterviewResponse;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 
 @Service
 public class InterviewerService {
 
-    private final ChatClient chatClient;
+    private final GeminiClient geminiClient;
+    private final ObjectMapper objectMapper;
 
-    public InterviewerService(ChatClient.Builder builder) {
-        this.chatClient = builder.build();
+    public InterviewerService(GeminiClient geminiClient) {
+        this.geminiClient = geminiClient;
+        this.objectMapper = new ObjectMapper();
     }
 
     public InterviewResponse processResponse(InterviewRequest request) {
@@ -24,28 +28,16 @@ public class InterviewerService {
                 Resume context: %s
                 """.formatted(request.getResume_context());
 
-        String aiReply = chatClient.prompt()
-                .system(systemPrompt)
-                .user(request.getUser_response())
-                .call()
-                .content();
+        String aiReply = geminiClient.generate(systemPrompt, request.getUser_response());
 
-        // Parse simple JSON from AI response
-        String feedback = extractJson(aiReply, "feedback");
-        String nextQuestion = extractJson(aiReply, "next_question");
-
-        return new InterviewResponse(nextQuestion, feedback);
-    }
-
-    private String extractJson(String json, String key) {
         try {
-            String search = "\"" + key + "\"";
-            int start = json.indexOf(search) + search.length();
-            start = json.indexOf("\"", start) + 1;
-            int end = json.indexOf("\"", start);
-            return json.substring(start, end);
+            JsonNode root = objectMapper.readTree(aiReply);
+            String feedback = root.has("feedback") ? root.get("feedback").asText() : "";
+            String nextQuestion = root.has("next_question") ? root.get("next_question").asText() : aiReply;
+            return new InterviewResponse(nextQuestion, feedback);
         } catch (Exception e) {
-            return json; // fallback: return raw if parsing fails
+            // fallback if not valid JSON
+            return new InterviewResponse(aiReply, "Feedback couldn't be parsed");
         }
     }
 }

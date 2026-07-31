@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast';
 import { StudentProvider, useStudent } from './context/StudentContext';
 import AuthPage from './pages/AuthPage';
 import CareerBridgeDashboard from './pages/CareerBridgeDashboard';
@@ -29,6 +30,15 @@ export default function App() {
     <StudentProvider>
       <BrowserRouter>
         <AppRoutes />
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: { background: '#1e293b', color: '#f1f5f9', border: '1px solid #334155', fontSize: '14px' },
+            success: { iconTheme: { primary: '#22c55e', secondary: '#1e293b' } },
+            error: { iconTheme: { primary: '#ef4444', secondary: '#1e293b' } },
+            duration: 3000,
+          }}
+        />
       </BrowserRouter>
     </StudentProvider>
   );

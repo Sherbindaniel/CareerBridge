@@ -1,13 +1,13 @@
 package com.careerbridge.backend.interview;
 
 import com.careerbridge.backend.common.response.ApiResponse;
+import com.careerbridge.backend.entity.InterviewSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/interviews")
@@ -19,12 +19,12 @@ public class InterviewController {
     // POST /api/interviews/start
     @PostMapping("/start")
     public ResponseEntity<ApiResponse<Map<String, Object>>> startSession(@RequestBody StartSessionRequest request) {
-        InterviewSessionEntity session = interviewService.startSession(request);
+        InterviewSession session = interviewService.startSession(request);
         Map<String, Object> data = Map.of(
                 "sessionId", session.getId(),
-                "studentId", session.getStudentId(),
-                "mode", session.getMode(),
-                "startedAt", session.getStartedAt().toString()
+                "studentId", session.getStudentId() != null ? session.getStudentId() : "",
+                "mode", session.getMode() != null ? session.getMode() : "",
+                "startedAt", session.getStartedAt() != null ? session.getStartedAt().toString() : ""
         );
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Interview session started", data));
@@ -39,7 +39,7 @@ public class InterviewController {
 
     // GET /api/interviews/{sessionId}
     @GetMapping("/{sessionId}")
-    public ResponseEntity<ApiResponse<InterviewSessionEntity>> getSession(@PathVariable UUID sessionId) {
+    public ResponseEntity<ApiResponse<InterviewSession>> getSession(@PathVariable Long sessionId) {
         return ResponseEntity.ok(ApiResponse.success("Session retrieved", interviewService.getSession(sessionId)));
     }
 }

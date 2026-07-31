@@ -1,14 +1,15 @@
 package com.careerbridge.backend.interview;
 
-import com.careerbridge.backend.ai.GeminiClient;
+import com.careerbridge.ai.gemini.GeminiClient;
 import com.careerbridge.backend.common.exception.ResourceNotFoundException;
+import com.careerbridge.backend.entity.InterviewSession;
+import com.careerbridge.backend.repository.SessionRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -18,17 +19,17 @@ public class InterviewService {
     private final GeminiClient geminiClient;
     private final ObjectMapper objectMapper;
 
-    public InterviewSessionEntity startSession(StartSessionRequest request) {
-        InterviewSessionEntity session = new InterviewSessionEntity();
-        session.setStudentId(request.getStudentId());
-        session.setResumeVersionId(request.getResumeVersionId());
+    public InterviewSession startSession(StartSessionRequest request) {
+        InterviewSession session = new InterviewSession();
+        session.setStudentId(request.getStudentId() != null ? request.getStudentId().toString() : null);
+        session.setResumeVersionId(request.getResumeVersionId() != null ? request.getResumeVersionId().toString() : null);
         session.setMode(request.getMode() != null ? request.getMode() : "Technical");
         session.setStartedAt(LocalDateTime.now());
         return sessionRepository.save(session);
     }
 
-    public Map<String, Object> evaluateSession(UUID sessionId) {
-        InterviewSessionEntity session = sessionRepository.findById(sessionId)
+    public Map<String, Object> evaluateSession(Long sessionId) {
+        InterviewSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Session not found: " + sessionId));
 
         String systemPrompt = """
@@ -66,7 +67,7 @@ public class InterviewService {
         }
     }
 
-    public InterviewSessionEntity getSession(UUID sessionId) {
+    public InterviewSession getSession(Long sessionId) {
         return sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Session not found: " + sessionId));
     }

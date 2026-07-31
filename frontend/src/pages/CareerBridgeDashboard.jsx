@@ -8,24 +8,24 @@ import DashboardPage from './DashboardPage';
 import AptitudeCoachPage from './AptitudeCoachPage';
 import LiveInterviewRoom from '../components/interview/LiveInterviewRoom';
 
-const PAGES = {
-  syllabus:  <SyllabusPage />,
-  projects:  <ProjectsPage />,
-  resume:    <ResumePage />,
-  practice:  <PracticePage />,
-  interview: <LiveInterviewRoom />,
-  aptitude:  <AptitudeCoachPage />,
-  dashboard: <DashboardPage />,
-};
-
 export default function CareerBridgeDashboard() {
   const [activePage, setActivePage] = useState('syllabus');
+
+  const PAGES = {
+    syllabus:  <SyllabusPage />,
+    projects:  <ProjectsPage />,
+    resume:    <ResumePage onNavigate={setActivePage} />,
+    practice:  <PracticePage />,
+    interview: <LiveInterviewRoom onNavigate={setActivePage} />,
+    aptitude:  <AptitudeCoachPage onNavigate={setActivePage} />,
+    dashboard: <DashboardPage />,
+  };
 
   return (
     <div className="flex min-h-screen bg-slate-950">
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
-      <main className="flex-1 overflow-y-auto p-8 w-full">
-        <div className="max-w-7xl mx-auto">
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-6xl mx-auto w-full p-8">
           {PAGES[activePage]}
         </div>
       </main>
